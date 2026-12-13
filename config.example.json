@@ -1,0 +1,20 @@
+{
+  "auth_mode": "express_api_key",
+  "vertex_api_key": "",
+  "service_account_json": "",
+  "bearer_token": "",
+  "project_id": "",
+  "location": "global",
+  "proxy_api_key": "vb-local-change-me",
+  "require_proxy_key": false,
+  "listen_scope": "local",
+  "port": 8787,
+  "upstream_proxy": "",
+  "models": [
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
+    "gemini-4-carbon"
+  ],
+  "default_model": "gemini-4-hydrogen"
+}

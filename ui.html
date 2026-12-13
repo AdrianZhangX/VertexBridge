@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VertexBridge · Vertex AI 转 OpenAI 格式转换器</title>
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --surface: #ffffff;
+      --surface-2: #f0f1f5;
+      --border: #e2e5ec;
+      --text: #111827;
+      --text-muted: #6b7280;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: rgba(37, 99, 235, 0.1);
+      --green: #16a34a;
+      --green-soft: rgba(22, 163, 74, 0.12);
+      --red: #dc2626;
+      --red-soft: rgba(220, 38, 38, 0.12);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --radius: 14px;
+      --radius-sm: 9px;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0c0d10;
+      --surface: #15171e;
+      --surface-2: #1d202a;
+      --border: #282c38;
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.15);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.15);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: 48px;
+    }
+
+    .container { max-width: 1160px; margin: 0 auto; padding: 22px 20px 0; }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; margin-bottom: 20px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 700; font-size: 17px; letter-spacing: -0.5px;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.32);
+    }
+    .brand h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.3px; }
+    .brand p { font-size: 12.5px; color: var(--text-muted); }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      background: var(--green-soft); color: var(--green);
+    }
+    .status-pill.stopped { background: var(--red-soft); color: var(--red); }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: currentColor; box-shadow: 0 0 0 3px var(--green-soft);
+    }
+
+    button {
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      padding: 8px 14px; border-radius: var(--radius-sm); cursor: pointer;
+      transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover { background: var(--surface-2); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    button.danger { color: var(--red); border-color: var(--red-soft); background: var(--red-soft); }
+    button.danger:hover { background: var(--red); color: #fff; border-color: var(--red); }
+    button.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow);
+      margin-bottom: 18px;
+    }
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .card-title { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
+    .card-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+
+    .endpoint-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;
+    }
+    .endpoint-box {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .endpoint-label {
+      font-size: 11.5px; font-weight: 600; color: var(--text-muted);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .endpoint-val { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .mono { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+
+    .grid-main {
+      display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 18px; align-items: start;
+    }
+    @media (max-width: 900px) { .grid-main { grid-template-columns: 1fr; } }
+
+    .tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      background: var(--surface-2); border-radius: 10px; padding: 4px; gap: 4px; margin-bottom: 16px;
+    }
+    .tab-btn {
+      border: none; background: transparent; color: var(--text-muted);
+      padding: 8px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 600;
+      justify-content: center;
+    }
+    .tab-btn.active {
+      background: var(--surface); color: var(--text);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12.5px; font-weight: 600; margin-bottom: 6px; gap: 8px;
+    }
+    .field .hint { font-size: 11.5px; font-weight: 400; color: var(--text-muted); }
+    input[type="text"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%; font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 9px 12px; outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    textarea { font-family: var(--mono); font-size: 12px; resize: vertical; min-height: 110px; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) { .row-2 { grid-template-columns: 1fr; } }
+
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-sm);
+      margin-bottom: 12px;
+    }
+    .switch-row span { font-size: 13px; font-weight: 500; }
+    .switch-row small { display: block; font-size: 11.5px; color: var(--text-muted); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+      border-radius: 999px; font-size: 12px; font-family: var(--mono);
+      background: var(--surface-2); border: 1px solid var(--border); cursor: pointer;
+    }
+    .chip.default {
+      background: var(--accent-soft); border-color: var(--accent);
+      color: var(--accent); font-weight: 600;
+    }
+    .chip .del { font-family: var(--sans); font-size: 14px; line-height: 1; opacity: 0.6; padding: 0 2px; }
+    .chip .del:hover { opacity: 1; color: var(--red); }
+
+    .inline-add { display: flex; gap: 8px; }
+    .inline-add input { flex: 1; }
+
+    .dropzone {
+      border: 1.5px dashed var(--border); border-radius: var(--radius-sm);
+      padding: 12px; text-align: center; font-size: 12.5px; color: var(--text-muted);
+      margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent); background: var(--accent-soft); color: var(--text);
+    }
+
+    .test-output {
+      margin-top: 12px; padding: 12px 14px; border-radius: var(--radius-sm);
+      background: var(--surface-2); border: 1px solid var(--border);
+      font-size: 13px; white-space: pre-wrap; word-break: break-word; display: none;
+    }
+    .test-output.show { display: block; }
+    .test-output.ok { border-color: var(--green); }
+    .test-output.err { border-color: var(--red); color: var(--red); }
+    .meta-bar {
+      display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px;
+      color: var(--text-muted); margin-bottom: 8px;
+    }
+
+    .logs-wrap {
+      max-height: 340px; overflow-y: auto;
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+    th {
+      background: var(--surface-2); color: var(--text-muted); font-weight: 600;
+      position: sticky; top: 0;
+    }
+    tr:last-child td { border-bottom: none; }
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 6px;
+      font-size: 11px; font-weight: 600; font-family: var(--mono);
+    }
+    .badge.ok { background: var(--green-soft); color: var(--green); }
+    .badge.err { background: var(--red-soft); color: var(--red); }
+    .badge.info { background: var(--accent-soft); color: var(--accent); }
+
+    .banner-warn {
+      display: none; margin-bottom: 16px; padding: 11px 14px; border-radius: var(--radius-sm);
+      background: var(--amber-soft); border: 1px solid var(--amber);
+      color: var(--amber); font-size: 13px; font-weight: 500;
+    }
+    .banner-warn.show { display: block; }
+
+    .guide-list { font-size: 12.5px; color: var(--text-muted); display: grid; gap: 8px; }
+    .guide-list strong { color: var(--text); }
+
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; background: #111827; color: #fff;
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25); opacity: 0; transform: translateY(10px);
+      pointer-events: none; transition: all 0.2s ease; z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">VB</div>
+        <div>
+          <h1>VertexBridge</h1>
+          <p>Google Cloud Vertex AI → 通用 OpenAI 格式转换代理</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div class="status-pill" id="statusPill">
+          <span class="dot"></span>
+          <span id="statusText">运行中</span>
+        </div>
+        <button id="themeBtn" title="切换明暗主题">🌓 主题</button>
+        <button class="primary" id="topSaveBtn">💾 保存配置</button>
+        <button class="danger" id="shutdownBtn" title="关闭后台服务">⏻ 停止服务</button>
+      </div>
+    </header>
+
+    <div id="restartBanner" class="banner-warn">
+      ⚠️ 你修改了监听范围或端口，请点右上角「停止服务」后再重新双击 VertexBridge.app 即可生效。
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">第三方软件接入参数（直接复制粘贴即可）</div>
+          <div class="card-sub">在 Cherry Studio、ChatBox、Cursor、沉浸式翻译、Obsidian Copilot 等软件中选择 OpenAI 接口并填入以下内容</div>
+        </div>
+      </div>
+      <div class="endpoint-grid">
+        <div class="endpoint-box">
+          <div class="endpoint-label">
+            <span>本机 Base URL</span>
+            <span class="badge info">本机软件填这个</span>
+          </div>
+          <div class="endpoint-val">
+            <code class="mono" id="localBaseUrl">http://localhost:8787/v1</code>
+            <button class="sm" data-copy="localBaseUrl">复制</button>
+          </div>
+        </div>
+
+        <div class="endpoint-box">
+          <div class="endpoint-label">
+            <span>局域网 Base URL（手机/平板/其他电脑）</span>
+            <span class="badge" id="lanBadge">仅本机</span>
+          </div>
+          <div class="endpoint-val">
+            <code class="mono" id="lanBaseUrl">需先开启局域网多端共享</code>
+            <button class="sm" id="copyLanBtn" data-copy="lanBaseUrl">复制</button>
+          </div>
+        </div>
+
+        <div class="endpoint-box">
+          <div class="endpoint-label">
+            <span>本地代理 API Key（第三方软件必填项）</span>
+            <button class="sm" id="regenKeyBtn" style="padding:2px 7px;font-size:11px;">重新生成</button>
+          </div>
+          <div class="endpoint-val">
+            <code class="mono" id="proxyKeyDisplay">vb-local-...</code>
+            <button class="sm" data-copy="proxyKeyDisplay">复制</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid-main">
+      <div>
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">1. 填写你的 Vertex AI 凭证</div>
+              <div class="card-sub">支持 Express Mode API Key、Service Account JSON（自动刷新 OAuth2 Token）及 Bearer Token</div>
+            </div>
+          </div>
+
+          <div class="tabs" id="authTabs">
+            <button class="tab-btn active" data-mode="express_api_key">Express API Key</button>
+            <button class="tab-btn" data-mode="service_account">Service Account JSON</button>
+            <button class="tab-btn" data-mode="bearer_token">Bearer Token</button>
+          </div>
+
+          <div id="pane_express_api_key">
+            <div class="field">
+              <label>
+                <span>Vertex AI Express Mode API Key</span>
+                <span class="hint">无需填 Project ID 和 Region</span>
+              </label>
+              <input type="password" id="vertexApiKey" placeholder="粘贴你的 Vertex AI API Key" />
+            </div>
+          </div>
+
+          <div id="pane_service_account" class="hidden">
+            <div class="field">
+              <label>
+                <span>Google Cloud Service Account JSON</span>
+                <span class="hint">纯本地 RS256 签名，自动换取并续期 Token</span>
+              </label>
+              <div class="dropzone" id="saDropzone">
+                点击选择或拖拽 <code>.json</code> 服务账号密钥文件到此处
+                <input type="file" id="saFileInput" accept=".json,application/json" class="hidden" />
+              </div>
+              <textarea id="serviceAccountJson" placeholder="粘贴完整的服务账号 JSON 内容，或点击上方导入文件"></textarea>
+            </div>
+          </div>
+
+          <div id="pane_bearer_token" class="hidden">
+            <div class="field">
+              <label>
+                <span>OAuth2 Access Token</span>
+                <span class="hint">临时调试用（约 1 小时有效）</span>
+              </label>
+              <input type="password" id="bearerToken" placeholder="粘贴 Google Cloud OAuth2 Access Token" />
+            </div>
+          </div>
+
+          <div id="gcpProjectSection" class="row-2 hidden" style="margin-top:14px;">
+            <div class="field">
+              <label><span>Project ID</span><span class="hint">JSON 可自动提取</span></label>
+              <input type="text" id="projectId" placeholder="输入 Google Cloud 项目 ID" />
+            </div>
+            <div class="field">
+              <label><span>Region / Location</span></label>
+              <select id="locationSelect">
+                <option value="global">global（推荐，支持最新模型）</option>
+                <option value="us-central1">us-central1（美国中部）</option>
+                <option value="us-east4">us-east4（美国东部）</option>
+                <option value="asia-east1">asia-east1（中国台湾）</option>
+                <option value="asia-northeast1">asia-northeast1（东京）</option>
+                <option value="asia-southeast1">asia-southeast1（新加坡）</option>
+                <option value="europe-west4">europe-west4（荷兰）</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">2. 模型列表与网络设置</div>
+              <div class="card-sub">点击模型标签设为默认模型；第三方软件拉取模型列表时会返回以下模型</div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>
+              <span>可用模型（点击设为默认）</span>
+              <span class="hint" id="defaultModelHint">当前默认: gemini-4-hydrogen</span>
+            </label>
+            <div class="chips" id="modelChips"></div>
+            <div class="inline-add">
+              <input type="text" id="newModelInput" placeholder="输入自定义模型 ID，例如 gemini-4-carbon 或 gemini-3.5-flash-lite" />
+              <button id="addModelBtn">+ 添加</button>
+            </div>
+          </div>
+
+          <div class="row-2" style="margin-top:16px;">
+            <div class="field">
+              <label><span>监听范围（多端共享）</span></label>
+              <select id="scopeSelect">
+                <option value="local">仅本机使用</option>
+                <option value="lan">局域网多端共享（手机/平板/其他电脑）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label><span>监听端口</span></label>
+              <input type="number" id="portInput" min="1024" max="65535" value="8787" />
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:12px;">
+            <label>
+              <span>上游网络代理（可选）</span>
+              <span class="hint">国内网络如用 Clash / Surge 访问 Google Cloud，可填代理地址</span>
+            </label>
+            <input type="text" id="upstreamProxy" placeholder="例如 http://localhost:7890（留空则直连）" />
+          </div>
+
+          <div class="switch-row" style="margin-top:14px;">
+            <div>
+              <span>校验本地代理 API Key</span>
+              <small>开启局域网共享时建议打开，防止同 Wi-Fi 下其他设备未授权调用</small>
+            </div>
+            <input type="checkbox" id="requireProxyKey" style="width:18px;height:18px;cursor:pointer;" />
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+            <button class="primary" id="bottomSaveBtn">💾 保存全部配置</button>
+          </div>
+        </section>
+      </div>
+
+      <div>
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">3. 一键连通性测试</div>
+              <div class="card-sub">填好凭证后点一下，直接验证 Vertex AI → OpenAI 转换是否正常</div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label><span>测试模型</span></label>
+            <select id="testModelSelect"></select>
+          </div>
+          <div class="field">
+            <label><span>测试提示词</span></label>
+            <input type="text" id="testPromptInput" value="请用一句话回复：Vertex AI 转 OpenAI 代理已成功连通。" />
+          </div>
+          <button class="primary" id="runTestBtn" style="width:100%;justify-content:center;">⚡ 发送测试请求</button>
+
+          <div id="testOutput" class="test-output"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">4. 实时请求日志</div>
+              <div class="card-sub" id="statsSub">总请求 0 · 失败 0</div>
+            </div>
+            <button class="sm" id="clearLogsBtn">清空</button>
+          </div>
+
+          <div class="logs-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>模型</th>
+                  <th>模式</th>
+                  <th>状态</th>
+                  <th>耗时</th>
+                  <th>Tokens</th>
+                </tr>
+              </thead>
+              <tbody id="logsBody">
+                <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:20px;">暂无请求记录</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div class="card-title">常见软件配置速查</div>
+          </div>
+          <div class="guide-list">
+            <div><strong>Cherry Studio / ChatBox：</strong>服务商选 OpenAI（或 OpenAI 兼容），API 地址填上方 Base URL，API Key 填本地代理 Key，点「获取模型列表」即可。</div>
+            <div><strong>沉浸式翻译：</strong>翻译服务选 OpenAI → 开启自定义 API 接口，填入 <code>http://localhost:8787/v1/chat/completions</code>。</div>
+            <div><strong>Cursor / OpenCode / Cline：</strong>Provider 选 OpenAI Compatible，Base URL 填 <code>http://localhost:8787/v1</code>。</div>
+            <div><strong>手机 / iPad 多端使用：</strong>监听范围改为「局域网多端共享」→ 停止服务再重新打开，在同一 Wi-Fi 下填入上方「局域网 Base URL」即可。</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const state = { config: null, status: null, models: [], defaultModel: "gemini-4-hydrogen", authMode: "express_api_key", stopped: false };
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    (function initTheme() {
+      const saved = localStorage.getItem("vb-theme");
+      if (saved) document.documentElement.setAttribute("data-theme", saved);
+      else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+      $("themeBtn").addEventListener("click", () => {
+        const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        localStorage.setItem("vb-theme", next);
+      });
+    })();
+
+    function setAuthMode(mode) {
+      state.authMode = mode;
+      document.querySelectorAll("#authTabs .tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+      ["express_api_key", "service_account", "bearer_token"].forEach((m) => $("pane_" + m).classList.toggle("hidden", m !== mode));
+      $("gcpProjectSection").classList.toggle("hidden", mode === "express_api_key");
+    }
+    document.querySelectorAll("#authTabs .tab-btn").forEach((b) => b.addEventListener("click", () => setAuthMode(b.dataset.mode)));
+
+    function renderModels() {
+      const wrap = $("modelChips");
+      wrap.innerHTML = "";
+      state.models.forEach((m) => {
+        const chip = document.createElement("span");
+        chip.className = "chip" + (m === state.defaultModel ? " default" : "");
+        chip.title = "点击设为默认模型";
+        chip.innerHTML = `<span>${m}</span><span class="del" title="移除">&times;</span>`;
+        chip.addEventListener("click", (e) => {
+          if (e.target.classList.contains("del")) {
+            if (state.models.length <= 1) return showToast("至少保留一个模型");
+            state.models = state.models.filter((x) => x !== m);
+            if (state.defaultModel === m) state.defaultModel = state.models[0];
+            renderModels();
+          } else {
+            state.defaultModel = m;
+            renderModels();
+          }
+        });
+        wrap.appendChild(chip);
+      });
+      $("defaultModelHint").textContent = "当前默认: " + state.defaultModel;
+
+      const sel = $("testModelSelect");
+      const prev = sel.value;
+      sel.innerHTML = "";
+      state.models.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m; opt.textContent = m; sel.appendChild(opt);
+      });
+      sel.value = state.models.includes(prev) ? prev : state.defaultModel;
+    }
+
+    $("addModelBtn").addEventListener("click", () => {
+      const val = $("newModelInput").value.trim();
+      if (!val) return;
+      if (!state.models.includes(val)) { state.models.push(val); renderModels(); }
+      $("newModelInput").value = "";
+    });
+    $("newModelInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("addModelBtn").click(); } });
+
+    const dz = $("saDropzone"), fi = $("saFileInput");
+    dz.addEventListener("click", () => fi.click());
+    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+    dz.addEventListener("drop", (e) => {
+      e.preventDefault(); dz.classList.remove("dragover");
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) readSaFile(e.dataTransfer.files[0]);
+    });
+    fi.addEventListener("change", () => { if (fi.files && fi.files[0]) readSaFile(fi.files[0]); });
+    function readSaFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || "");
+        $("serviceAccountJson").value = text;
+        try {
+          const obj = JSON.parse(text);
+          if (obj.project_id) $("projectId").value = obj.project_id;
+          showToast("已导入服务账号 JSON：" + (obj.client_email || file.name));
+        } catch { showToast("文件已读取，但 JSON 格式似乎有误"); }
+      };
+      reader.readAsText(file);
+    }
+
+    document.querySelectorAll("[data-copy]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText($(btn.dataset.copy).textContent.trim());
+          showToast("已复制到剪贴板");
+        } catch { showToast("复制失败，请手动选中复制"); }
+      });
+    });
+
+    $("regenKeyBtn").addEventListener("click", () => {
+      const arr = new Uint8Array(12);
+      crypto.getRandomValues(arr);
+      $("proxyKeyDisplay").textContent = "vb-local-" + Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
+      showToast("已生成新 Key，请记得点击保存配置");
+    });
+
+    $("shutdownBtn").addEventListener("click", async () => {
+      if (!confirm("确定要停止 VertexBridge 后台服务吗？停止后第三方软件将暂时无法通过本地代理访问 Vertex AI。")) return;
+      try { await fetch("/api/shutdown", { method: "POST" }); } catch {}
+      state.stopped = true;
+      $("statusPill").classList.add("stopped");
+      $("statusText").textContent = "已停止";
+      showToast("服务已安全关闭，可随时再次双击 VertexBridge.app 启动");
+    });
+
+    async function loadConfig() {
+      const cfg = await (await fetch("/api/config")).json();
+      state.config = cfg;
+      state.models = Array.isArray(cfg.models) && cfg.models.length ? cfg.models : ["gemini-4-hydrogen"];
+      state.defaultModel = cfg.default_model || state.models[0];
+      setAuthMode(cfg.auth_mode || "express_api_key");
+      $("vertexApiKey").value = cfg.vertex_api_key || "";
+      $("serviceAccountJson").value = cfg.service_account_json || "";
+      $("bearerToken").value = cfg.bearer_token || "";
+      $("projectId").value = cfg.project_id || "";
+      $("locationSelect").value = cfg.location || "global";
+      $("scopeSelect").value = cfg.listen_scope || "local";
+      $("portInput").value = cfg.port || 8787;
+      $("upstreamProxy").value = cfg.upstream_proxy || "";
+      $("requireProxyKey").checked = Boolean(cfg.require_proxy_key);
+      $("proxyKeyDisplay").textContent = cfg.proxy_api_key || "vb-local-key";
+      renderModels();
+    }
+
+    async function saveConfig() {
+      const payload = {
+        auth_mode: state.authMode,
+        vertex_api_key: $("vertexApiKey").value.trim(),
+        service_account_json: $("serviceAccountJson").value.trim(),
+        bearer_token: $("bearerToken").value.trim(),
+        project_id: $("projectId").value.trim(),
+        location: $("locationSelect").value,
+        listen_scope: $("scopeSelect").value,
+        port: parseInt($("portInput").value, 10) || 8787,
+        upstream_proxy: $("upstreamProxy").value.trim(),
+        require_proxy_key: $("requireProxyKey").checked,
+        proxy_api_key: $("proxyKeyDisplay").textContent.trim(),
+        models: state.models,
+        default_model: state.defaultModel,
+      };
+      const data = await (await fetch("/api/config", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      })).json();
+      if (data.ok) {
+        if (data.config && data.config.project_id) $("projectId").value = data.config.project_id;
+        showToast("✅ 配置已保存并立即生效");
+        refreshStatus();
+      } else showToast("❌ 保存失败: " + (data.error || "未知错误"));
+    }
+
+    $("topSaveBtn").addEventListener("click", saveConfig);
+    $("bottomSaveBtn").addEventListener("click", saveConfig);
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    $("runTestBtn").addEventListener("click", async () => {
+      await saveConfig();
+      const btn = $("runTestBtn"), out = $("testOutput");
+      btn.disabled = true; btn.textContent = "⏳ 正在请求 Vertex AI...";
+      out.className = "test-output show"; out.textContent = "正在通过转换代理发送测试请求...";
+      try {
+        const data = await (await fetch("/api/test", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: $("testModelSelect").value, prompt: $("testPromptInput").value.trim() }),
+        })).json();
+        if (data.ok) {
+          out.className = "test-output show ok";
+          const tokens = data.usage ? ` · ${data.usage.total_tokens} tokens` : "";
+          let html = `<div class="meta-bar"><span>✅ 连通成功</span><span>模型: ${escapeHtml(data.model)}</span><span>耗时: ${data.latency_ms}ms${tokens}</span></div>`;
+          if (data.reasoning) {
+            html += `<details style="margin-bottom:8px;"><summary style="cursor:pointer;color:var(--text-muted);font-size:12px;">思考过程</summary><div style="margin-top:6px;color:var(--text-muted);font-size:12px;">${escapeHtml(data.reasoning)}</div></details>`;
+          }
+          html += `<div>${escapeHtml(data.reply || "(空响应)")}</div>`;
+          out.innerHTML = html;
+        } else {
+          out.className = "test-output show err";
+          out.textContent = `❌ 请求失败 (${data.latency_ms || 0}ms)\n${data.error || "未知错误"}`;
+        }
+        refreshLogs(); refreshStatus();
+      } catch (err) {
+        out.className = "test-output show err";
+        out.textContent = "❌ 无法连接本地服务: " + err.message;
+      } finally { btn.disabled = false; btn.textContent = "⚡ 发送测试请求"; }
+    });
+
+    async function refreshStatus() {
+      if (state.stopped) return;
+      try {
+        const st = await (await fetch("/api/status")).json();
+        state.status = st;
+        $("localBaseUrl").textContent = st.local_base_url;
+        if (st.lan_enabled) {
+          $("lanBaseUrl").textContent = st.lan_base_url;
+          $("lanBadge").textContent = "已开启"; $("lanBadge").className = "badge ok";
+          $("copyLanBtn").disabled = false;
+        } else {
+          $("lanBaseUrl").textContent = "需先开启局域网多端共享";
+          $("lanBadge").textContent = "仅本机"; $("lanBadge").className = "badge";
+          $("copyLanBtn").disabled = true;
+        }
+        $("statusText").textContent = `运行中 · 端口 ${st.bind_port}`;
+        $("statsSub").textContent = `总请求 ${st.total_requests} · 失败 ${st.total_errors}`;
+        $("restartBanner").classList.toggle("show", Boolean(st.needs_restart));
+      } catch {}
+    }
+
+    async function refreshLogs() {
+      if (state.stopped) return;
+      try {
+        const logs = (await (await fetch("/api/logs")).json()).logs || [];
+        const tbody = $("logsBody");
+        if (!logs.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:20px;">暂无请求记录</td></tr>';
+          return;
+        }
+        tbody.innerHTML = logs.map((l) => {
+          const ok = l.status >= 200 && l.status < 300;
+          const errRow = l.error ? `<div style="color:var(--red);font-size:11px;margin-top:3px;word-break:break-all;">${escapeHtml(l.error)}</div>` : "";
+          return `<tr>
+            <td class="mono">${escapeHtml(l.time)}</td>
+            <td class="mono">${escapeHtml(l.model)}${errRow}</td>
+            <td>${l.stream ? "流式" : "普通"}</td>
+            <td><span class="badge ${ok ? "ok" : "err"}">${l.status}</span></td>
+            <td class="mono">${l.latency_ms}ms</td>
+            <td class="mono">${l.tokens || "-"}</td>
+          </tr>`;
+        }).join("");
+      } catch {}
+    }
+
+    $("clearLogsBtn").addEventListener("click", async () => {
+      await fetch("/api/logs/clear", { method: "POST" });
+      refreshLogs(); showToast("日志已清空");
+    });
+
+    (async function boot() {
+      await loadConfig(); await refreshStatus(); await refreshLogs();
+      setInterval(() => { refreshLogs(); refreshStatus(); }, 3000);
+    })();
+  </script>
+</body>
+</html>

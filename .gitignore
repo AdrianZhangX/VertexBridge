@@ -1,0 +1,16 @@
+# Local configuration (contains personal API keys — NEVER commit)
+config.json
+
+# macOS / OS metadata
+.DS_Store
+._*
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs & build artifacts
+*.log
+dist/
+*.zip
